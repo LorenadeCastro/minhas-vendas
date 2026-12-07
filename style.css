@@ -1,0 +1,19 @@
+:root{--c:#7a2352;--f:#faf6f8;--t:#23181e;--m:#6f6069;--b:#e4d8de}
+*{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font:18px/1.4 system-ui,sans-serif}
+header{background:var(--c);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px}h1{margin:0;font-size:22px}
+h2{font-size:19px;margin:22px 0 8px}main{padding:12px 16px 110px;max-width:640px;margin:auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:18px 0;font-size:14px;color:var(--m)}nav button.on{color:var(--c);font-weight:700;box-shadow:inset 0 3px var(--c)}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{display:block;width:100%;min-height:52px;margin:10px 0;border:2px solid var(--c);border-radius:12px;background:var(--c);color:#fff;font-weight:600;text-align:center;padding:11px;cursor:pointer}
+.btn.sec{background:#fff;color:var(--c)}.btn.peq{width:auto;min-height:42px;padding:6px 14px;margin:6px 6px 0 0;display:inline-block;font-size:16px}
+label{display:block;margin:10px 0;font-size:15px;color:var(--m)}
+input,select,textarea{display:block;width:100%;margin-top:3px;padding:11px;border:1px solid var(--b);border-radius:10px;background:#fff;color:var(--t);font-size:18px}
+.card{background:#fff;border:1px solid var(--b);border-radius:14px;padding:12px 14px;margin:10px 0}
+.linha{display:flex;justify-content:space-between;gap:10px;align-items:center}.col{display:flex;gap:10px}.col>*{flex:1;min-width:0}
+small,.m{color:var(--m);font-size:15px}.atraso{color:#b00020;font-weight:700}.ok{color:#1b6b3a;font-weight:700}
+.num{font-size:28px;font-weight:700;display:block}input[type=checkbox]{width:26px;height:26px;display:inline-block;vertical-align:middle}
+#aviso{position:fixed;left:16px;right:16px;bottom:90px;background:#23181e;color:#fff;padding:12px;border-radius:10px;display:none;text-align:center}
+img.previa{max-width:100%;border-radius:10px}
+[hidden]{display:none!important}
+.fixa{position:sticky;top:0;z-index:1;max-height:42vh;overflow:auto;background:var(--f);border-bottom:3px solid var(--c)}.fixa img{display:block;width:100%}
