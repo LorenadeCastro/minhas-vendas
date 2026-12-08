@@ -8,7 +8,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const hoje = () => iso(new Date());
 const valorCampo = c => (c / 100).toFixed(2).replace('.', ',');
-const total = v => v.itens.reduce((s, i) => s + i.qtd * i.unit, 0);
+const soma = itens => itens.reduce((s, i) => s + i.qtd * i.unit, 0);
+const total = v => comDesconto(soma(v.itens), v.desconto);
+const pctTexto = n => String(n).replace('.', ',') + '%';
 const aberto = v => v.parcelas.filter(p => !p.pago).reduce((s, p) => s + p.valor, 0);
 function salvar() {
   try { localStorage.setItem(CHAVE, JSON.stringify(db)); }
@@ -126,7 +128,9 @@ function formVenda(venda, rascunho) {
   <label>Cliente<input id="cli" list="lc" value="${esc(v.cliente)}"></label><datalist id="lc">${db.clientes.map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>
   <div class="col"><label>Ciclo<input id="ciclo" inputmode="numeric" value="${esc(v.ciclo)}"></label><label>Data da venda<input type="date" id="data" value="${v.data}"></label></div>
   <h2>Produtos</h2><datalist id="lp">${db.produtos.map(p => `<option value="${esc(p.nome)}">`).join('')}</datalist><div id="itens"></div>
-  <button class="btn sec" id="mais">+ Outro produto</button><p class="num" id="tot"></p>
+  <button class="btn sec" id="mais">+ Outro produto</button>
+  <label>Desconto (%)<input id="desc" inputmode="decimal" placeholder="0" value="${v.desconto ? String(v.desconto).replace('.', ',') : ''}"></label>
+  <p class="m" id="detalhe"></p><p class="num" id="tot"></p>
   <div class="col"><label>Parcelas<input type="number" id="np" min="1" max="24" value="${v.parcelas.length || rascunho?.parcelas || 1}"></label><label>1º pagamento<input type="date" id="venc" value="${primeira}"></label></div>
   <p class="m" id="prev"></p>
   <label class="btn sec">📎 ${v.foto ? 'Trocar' : 'Anexar'} foto da notinha<input type="file" id="anexo" accept="image/*" hidden></label>
@@ -141,7 +145,8 @@ function formVenda(venda, rascunho) {
     return igual ? v.parcelas : parcelar(t, np, d, v.parcelas);
   };
   const atualizar = () => {
-    const t = ler().reduce((s, i) => s + i.qtd * i.unit, 0);
+    const sub = soma(ler()), pct = porcentagem($('#desc').value), t = comDesconto(sub, pct);
+    $('#detalhe').textContent = pct ? `Subtotal ${reais(sub)} · desconto ${pctTexto(pct)} (- ${reais(sub - t)})` : '';
     $('#tot').textContent = 'Total ' + reais(t);
     $('#prev').textContent = parcelas(t).map((p, i) => `${i + 1}ª ${reais(p.valor)} em ${br(p.venc)}${p.pago ? ' (paga)' : ''}`).join(' · ');
   };
@@ -160,10 +165,10 @@ function formVenda(venda, rascunho) {
   $('#mais').onclick = () => addItem({ nome: '', qtd: 1, unit: 0 });
   $('#x').onclick = () => venda ? verVenda(venda.id) : telas.vendas();
   $('#ok').onclick = async () => {
-    const cliente = $('#cli').value.trim(), itens = ler().filter(i => i.nome), t = itens.reduce((s, i) => s + i.qtd * i.unit, 0);
+    const cliente = $('#cli').value.trim(), itens = ler().filter(i => i.nome), desconto = porcentagem($('#desc').value), t = comDesconto(soma(itens), desconto);
     if (!cliente || !itens.length || !t) return alert('Preencha a cliente, o produto e o valor.');
     if (t < v.parcelas.filter(p => p.pago).reduce((s, p) => s + p.valor, 0)) return alert('O total ficou menor do que a cliente já pagou. Confira os valores.');
-    const novo = { id: v.id, cliente, ciclo: $('#ciclo').value.trim(), data: $('#data').value || hoje(), itens, parcelas: parcelas(t) };
+    const novo = { id: v.id, cliente, ciclo: $('#ciclo').value.trim(), data: $('#data').value || hoje(), itens, desconto, parcelas: parcelas(t) };
     Drive.toque();
     if (v.foto) novo.foto = v.foto;
     $('#ok').disabled = true;
@@ -183,8 +188,8 @@ function estoque(v, sinal) { v.itens.forEach(i => { const p = db.produtos.find(p
 function verVenda(vid) {
   tela.oninput = null;
   const v = db.vendas.find(x => x.id === vid);
-  const nota = () => `*Notinha* - ${br(v.data)}${v.ciclo ? ' - Ciclo ' + v.ciclo : ''}\nCliente: ${v.cliente}\n\n${v.itens.map(i => `${i.qtd}x ${i.nome} - ${reais(i.qtd * i.unit)}`).join('\n')}\n\n*Total: ${reais(total(v))}*\n${v.parcelas.map((p, n) => `${n + 1}ª ${reais(p.valor)} - ${br(p.venc)}${p.pago ? ' (paga)' : ''}`).join('\n')}`;
-  montar(v.cliente, `<div class="card"><small>${br(v.data)} · Ciclo ${esc(v.ciclo || '-')}</small>${v.itens.map(i => `<div class="linha"><span>${i.qtd}x ${esc(i.nome)}</span><span>${reais(i.qtd * i.unit)}</span></div>`).join('')}<hr><div class="linha"><b>Total</b><b>${reais(total(v))}</b></div></div>
+  const nota = () => `*Notinha* - ${br(v.data)}${v.ciclo ? ' - Ciclo ' + v.ciclo : ''}\nCliente: ${v.cliente}\n\n${v.itens.map(i => `${i.qtd}x ${i.nome} - ${reais(i.qtd * i.unit)}`).join('\n')}\n${v.desconto ? `\nSubtotal: ${reais(soma(v.itens))}\nDesconto ${pctTexto(v.desconto)}: - ${reais(soma(v.itens) - total(v))}` : ''}\n*Total: ${reais(total(v))}*\n${v.parcelas.map((p, n) => `${n + 1}ª ${reais(p.valor)} - ${br(p.venc)}${p.pago ? ' (paga)' : ''}`).join('\n')}`;
+  montar(v.cliente, `<div class="card"><small>${br(v.data)} · Ciclo ${esc(v.ciclo || '-')}</small>${v.itens.map(i => `<div class="linha"><span>${i.qtd}x ${esc(i.nome)}</span><span>${reais(i.qtd * i.unit)}</span></div>`).join('')}<hr>${v.desconto ? `<div class="linha"><span>Subtotal</span><span>${reais(soma(v.itens))}</span></div><div class="linha ok"><span>Desconto ${pctTexto(v.desconto)}</span><span>- ${reais(soma(v.itens) - total(v))}</span></div>` : ''}<div class="linha"><b>Total</b><b>${reais(total(v))}</b></div></div>
   <h2>Parcelas</h2>${v.parcelas.map((p, n) => `<label class="card linha"><span>${n + 1}ª · ${reais(p.valor)}<br><small>${br(p.venc)}</small></span><span>Pago <input type="checkbox" data-n="${n}" ${p.pago ? 'checked' : ''}></span></label>`).join('')}
   <div id="notinha"></div><button class="btn" id="env">Enviar notinha no WhatsApp</button><button class="btn sec" id="ed">Editar</button><button class="btn sec" id="del">Excluir venda</button>`, 'vendas');
   tela.querySelectorAll('[data-n]').forEach(c => c.onchange = () => { Drive.toque(); v.parcelas[c.dataset.n].pago = c.checked; salvar(); aviso(c.checked ? 'Pagamento marcado' : 'Pagamento desmarcado'); });
