@@ -1,5 +1,5 @@
 // Guarda o app no celular para funcionar sem internet. Mude VERSAO ao atualizar.
-const VERSAO = 'v6';
+const VERSAO = 'v7';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'logica.js', 'config.js', 'fotos.js', 'drive.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'ocr/tesseract.min.js', 'ocr/worker.min.js', 'ocr/tesseract-core-lstm.wasm.js', 'ocr/tesseract-core-simd-lstm.wasm.js', 'ocr/por.traineddata.gz'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS))));
