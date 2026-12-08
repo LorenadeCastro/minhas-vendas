@@ -13,6 +13,9 @@ const maisMeses = (s, n) => {
   const [a, m, d] = s.split('-').map(Number);
   return iso(new Date(a, m - 1 + n, Math.min(d, new Date(a, m + n, 0).getDate())));
 };
+// Aplica o desconto em porcentagem sobre o total (em centavos).
+const comDesconto = (subtotal, pct) => subtotal - Math.round(subtotal * (pct || 0) / 100);
+const porcentagem = s => Math.min(99, Math.max(0, parseFloat(String(s).replace(',', '.')) || 0));
 // Mantém o que já foi pago e divide o restante nas parcelas em aberto.
 function parcelar(total, n, primeira, antigas = []) {
   const pagas = antigas.filter(p => p.pago);
@@ -48,4 +51,4 @@ function lerNotinha(texto) {
   if (datas.length) { r.venc = datas.sort()[0]; r.parcelas = datas.length; }
   return r;
 }
-if (typeof module !== 'undefined') module.exports = { centavos, maisMeses, parcelar, lerNotinha };
+if (typeof module !== 'undefined') module.exports = { centavos, maisMeses, parcelar, lerNotinha, comDesconto, porcentagem };
