@@ -126,13 +126,14 @@ async function restaurar(dados, nome = 'este arquivo') {
 }
 // Campo com lista de sugestões e seta (no lugar do datalist, que falha em vários celulares).
 document.addEventListener('pointerdown', e => document.querySelectorAll('.lista').forEach(l => { if (!l.parentElement.contains(e.target)) l.hidden = true; }));
-function combo(input, opcoes) {
+function combo(input, opcoes, vazio) {
   const w = document.createElement('div'); w.className = 'combo'; input.replaceWith(w);
   const b = document.createElement('button'), l = document.createElement('div'); let pulo = false;
   b.type = 'button'; b.className = 'seta'; b.textContent = '▾'; b.setAttribute('aria-label', 'Mostrar lista'); l.className = 'lista'; l.hidden = true; w.append(input, b, l);
   const abrir = filtro => {
     const t = (filtro || '').toLowerCase(), r = [...new Set(opcoes())].filter(o => o.toLowerCase().includes(t)).sort((x, y) => x.localeCompare(y)).slice(0, 60);
     l.innerHTML = r.map(o => `<div class="op" data-v="${esc(o)}">${esc(o)}</div>`).join(''); l.hidden = !r.length;
+    if (!r.length && !t && vazio) { l.innerHTML = `<div class="op m">${esc(vazio)}</div>`; l.hidden = false; }
     l.querySelectorAll('.op').forEach(o => o.onclick = ev => {
       ev.preventDefault(); pulo = true; input.value = o.dataset.v; l.hidden = true;
       input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); pulo = false; input.blur();
@@ -186,12 +187,12 @@ function formVenda(venda, rascunho) {
     d.innerHTML = `<label>Produto<input class="n" autocomplete="off" value="${esc(i.nome)}"></label><div class="col"><label>Qtd<input class="q" type="number" min="1" value="${i.qtd}"></label>
     <label>Valor de 1 unidade<input class="u" inputmode="decimal" value="${i.unit ? valorCampo(i.unit) : ''}"></label></div><button class="btn sec peq">Remover</button>`;
     d.querySelector('button').onclick = () => { d.remove(); atualizar(); };
-    combo(d.querySelector('.n'), () => db.produtos.map(p => p.nome));
+    combo(d.querySelector('.n'), () => [...db.produtos.map(p => p.nome), ...db.vendas.flatMap(x => x.itens.map(i => i.nome))], 'Nenhum produto ainda. Digite o nome.');
     d.querySelector('.n').onchange = e => { const p = db.produtos.find(p => p.nome === e.target.value.trim()); if (p) d.querySelector('.u').value = valorCampo(p.preco); atualizar(); };
     $('#itens').append(d);
   };
   v.itens.forEach(addItem); atualizar();
-  combo($('#cli'), () => db.clientes.map(c => c.nome));
+  combo($('#cli'), () => db.clientes.map(c => c.nome), 'Nenhuma cliente cadastrada ainda. Digite o nome.');
   // Fotos: {id} já guardadas neste celular, {url} escolhidas agora (só são guardadas ao salvar).
   const fotos = (v.fotos || []).map(f => ({ id: f }));
   if (rascunho?.foto) fotos.push({ url: rascunho.foto });
