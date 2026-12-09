@@ -2,6 +2,9 @@ const CHAVE = 'minhasVendas';
 const vazio = () => ({ vendas: [], produtos: [], clientes: [] });
 let db = vazio();
 try { db = { ...db, ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch (e) { alert('Não consegui ler os dados salvos. Não cadastre nada e peça ajuda.'); throw e; }
+// Versões antigas guardavam uma foto só (v.foto); agora cada venda tem uma lista (v.fotos).
+const migrar = d => { d.vendas.forEach(v => { if (v.foto) { v.fotos = [...(v.fotos || []), v.foto]; delete v.foto; } }); return d; };
+migrar(db);
 
 const $ = s => document.querySelector(s), tela = $('#tela');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -28,12 +31,16 @@ const zap = (nome, texto) => {
   if (n.length === 10 || n.length === 11) n = '55' + n;
   window.open(`https://wa.me/${n}?text=${encodeURIComponent(texto)}`, '_blank');
 };
-const botoesNova = `<button class="btn" id="nova">+ Nova venda</button><label class="btn sec">📷 Ler notinha por foto<input id="foto" type="file" accept="image/*" hidden></label>`;
-function ligarNova() { $('#nova').onclick = () => formVenda(); $('#foto').onchange = e => e.target.files[0] && ocr(e.target.files[0]); }
+const botoesNova = `<button class="btn" id="nova">+ Nova venda</button><p class="m" style="margin:14px 0 0">Preencher a partir da foto da notinha:</p>
+<div class="col"><label class="btn sec">📷 Tirar foto<input id="fotoCam" type="file" accept="image/*" capture="environment" hidden></label><label class="btn sec">🖼 Galeria<input id="foto" type="file" accept="image/*" hidden></label></div>`;
+function ligarNova() {
+  $('#nova').onclick = () => formVenda();
+  for (const s of ['#foto', '#fotoCam']) $(s).onchange = e => e.target.files[0] && ocr(e.target.files[0]);
+}
 const cartaoVenda = v => {
   const falta = aberto(v), atras = v.parcelas.some(p => !p.pago && p.venc < hoje());
   return `<div class="card venda" data-id="${v.id}"><div class="linha"><b>${esc(v.cliente)}</b><b>${reais(total(v))}</b></div>
-  <small>${br(v.data)} · Ciclo ${esc(v.ciclo || '-')} · ${v.parcelas.length}x${v.foto ? ' · 📎 notinha' : ''}</small><br>
+  <small>${br(v.data)} · Ciclo ${esc(v.ciclo || '-')} · ${v.parcelas.length}x${v.fotos?.length ? ` · 📎 ${v.fotos.length}` : ''}</small><br>
   <span class="${!falta ? 'ok' : atras ? 'atraso' : 'm'}">${!falta ? 'Pago' : (atras ? 'Atrasado · ' : '') + 'falta ' + reais(falta)}</span></div>`;
 };
 const ligarCartoes = () => clique('.venda', e => verVenda(e.dataset.id));
@@ -73,7 +80,7 @@ const telas = {
   mais() {
     const u = db.ultimoBackup;
     montar('Mais', `<h2>Google Drive</h2>${!GOOGLE_CLIENT_ID ? '<p class="m">Cópia automática ainda não configurada.</p>' : Drive.ligado()
-      ? '<p>Cópia automática ligada.</p><button class="btn" id="gEnviar">Enviar agora</button><button class="btn sec" id="gVoltar">Restaurar do Drive</button><button class="btn sec" id="gSair">Desligar cópia automática</button>'
+      ? '<p>Cópia automática ligada: uma planilha .xlsx por dia no seu Drive. As fotos das notinhas ficam só neste celular.</p><button class="btn" id="gEnviar">Enviar agora</button><button class="btn sec" id="gVoltar">Restaurar do Drive</button><button class="btn sec" id="gSair">Desligar cópia automática</button>'
       : '<button class="btn" id="gLigar">Ligar cópia automática</button><button class="btn sec" id="gVoltar">Restaurar do Drive</button>'}<p class="m" id="driveStatus">${esc(Drive.status())}</p><h2>Cópia em arquivo</h2><p>Salve também um arquivo de vez em quando.</p>
     <p class="m">Última cópia: ${u ? br(u) : 'nunca'}</p><button class="btn" id="bk">Salvar cópia (backup)</button>
     <label class="btn sec">Restaurar uma cópia<input type="file" id="rs" accept=".json,application/json" hidden></label>
@@ -87,6 +94,8 @@ const telas = {
       try {
         const r = await Drive.baixarUltima();
         if (!r) return alert('Não achei cópia no Drive.');
+        const locais = new Map(db.vendas.map(v => [v.id, v.fotos])); // as fotos não vão para o Drive: mantém as deste celular
+        r.dados.vendas.forEach(v => { if (locais.get(v.id)?.length) v.fotos = locais.get(v.id); });
         await restaurar(r.dados, r.nome);
       } catch (e) { console.error(e); alert('Não consegui restaurar do Drive.'); }
     }));
@@ -104,15 +113,36 @@ const telas = {
 };
 async function exportar() {
   const fotos = {};
-  for (const v of db.vendas) if (v.foto) fotos[v.foto] = await Fotos.ler(v.foto);
+  for (const v of db.vendas) for (const f of v.fotos || []) fotos[f] = await Fotos.ler(f);
   baixar(`backup-vendas-${hoje()}.json`, JSON.stringify({ ...db, fotos }), 'application/json');
 }
 async function restaurar(dados, nome = 'este arquivo') {
   const { fotos = {}, ...n } = dados;
   if (!['vendas', 'produtos', 'clientes'].every(k => Array.isArray(n[k]))) throw new Error('inválido');
+  migrar(n);
   if (!confirm(`Substituir os dados atuais por ${nome}, com ${n.vendas.length} venda(s)?`)) return;
   for (const [k, d] of Object.entries(fotos)) if (/^data:image\//.test(d)) await Fotos.gravar(k, d);
   db = n; salvar(); telas.inicio(); aviso('Cópia restaurada');
+}
+// Campo com lista de sugestões e seta (no lugar do datalist, que falha em vários celulares).
+document.addEventListener('pointerdown', e => document.querySelectorAll('.lista').forEach(l => { if (!l.parentElement.contains(e.target)) l.hidden = true; }));
+function combo(input, opcoes) {
+  const w = document.createElement('div'); w.className = 'combo'; input.replaceWith(w);
+  const b = document.createElement('button'), l = document.createElement('div'); let pulo = false;
+  b.type = 'button'; b.className = 'seta'; b.textContent = '▾'; b.setAttribute('aria-label', 'Mostrar lista'); l.className = 'lista'; l.hidden = true; w.append(input, b, l);
+  const abrir = filtro => {
+    const t = (filtro || '').toLowerCase(), r = [...new Set(opcoes())].filter(o => o.toLowerCase().includes(t)).sort((x, y) => x.localeCompare(y)).slice(0, 60);
+    l.innerHTML = r.map(o => `<div class="op" data-v="${esc(o)}">${esc(o)}</div>`).join(''); l.hidden = !r.length;
+    l.querySelectorAll('.op').forEach(o => o.onclick = ev => {
+      ev.preventDefault(); pulo = true; input.value = o.dataset.v; l.hidden = true;
+      input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); pulo = false; input.blur();
+    });
+  };
+  b.onclick = () => l.hidden ? abrir('') : l.hidden = true;
+  input.addEventListener('input', () => { if (!pulo) abrir(input.value.trim()); });
+}
+function ampliar(src) {
+  const z = document.createElement('div'); z.id = 'zoom'; z.innerHTML = `<img alt="Notinha ampliada" src="${src}">`; z.onclick = () => z.remove(); document.body.append(z);
 }
 function baixar(nome, texto, tipo) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nome; a.click();
@@ -125,16 +155,17 @@ function formVenda(venda, rascunho) {
   if (!v.itens.length) v.itens = [{ nome: '', qtd: 1, unit: 0 }];
   const primeira = v.parcelas[0]?.venc || rascunho?.venc || maisMeses(hoje(), 1);
   montar(venda ? 'Editar venda' : 'Nova venda', `${rascunho?.foto ? `<div class="fixa"><img class="previa" alt="Foto da notinha" src="${rascunho.foto}"></div>` : ''}${rascunho?.itens.length ? '<p class="card atraso">Confira tudo antes de salvar: a leitura do texto pode errar.</p>' : ''}
-  <label>Cliente<input id="cli" list="lc" value="${esc(v.cliente)}"></label><datalist id="lc">${db.clientes.map(c => `<option value="${esc(c.nome)}">`).join('')}</datalist>
+  <label>Cliente<input id="cli" autocomplete="off" value="${esc(v.cliente)}"></label>
   <div class="col"><label>Ciclo<input id="ciclo" inputmode="numeric" value="${esc(v.ciclo)}"></label><label>Data da venda<input type="date" id="data" value="${v.data}"></label></div>
-  <h2>Produtos</h2><datalist id="lp">${db.produtos.map(p => `<option value="${esc(p.nome)}">`).join('')}</datalist><div id="itens"></div>
+  <h2>Produtos</h2><div id="itens"></div>
   <button class="btn sec" id="mais">+ Outro produto</button>
   <label>Desconto (%)<input id="desc" inputmode="decimal" placeholder="0" value="${v.desconto ? String(v.desconto).replace('.', ',') : ''}"></label>
   <p class="m" id="detalhe"></p><p class="num" id="tot"></p>
   <div class="col"><label>Parcelas<input type="number" id="np" min="1" max="24" value="${v.parcelas.length || rascunho?.parcelas || 1}"></label><label>1º pagamento<input type="date" id="venc" value="${primeira}"></label></div>
   <p class="m" id="prev"></p>
-  <label class="btn sec">📎 ${v.foto ? 'Trocar' : 'Anexar'} foto da notinha<input type="file" id="anexo" accept="image/*" hidden></label>
-  <label id="guardarL" ${rascunho?.foto ? '' : 'hidden'}><input type="checkbox" id="guardar" checked> Guardar a foto nesta venda</label><button class="btn" id="ok">Salvar venda</button><button class="btn sec" id="x">Cancelar</button>`, 'vendas');
+  <h2>Notinhas (fotos)</h2><div class="fotos" id="fotos"></div>
+  <div class="col"><label class="btn sec">📷 Tirar foto<input type="file" id="cam" accept="image/*" capture="environment" hidden></label><label class="btn sec">🖼 Galeria<input type="file" id="gal" accept="image/*" multiple hidden></label></div>
+  <button class="btn" id="ok">Salvar venda</button><button class="btn sec" id="x">Cancelar</button>`, 'vendas');
   const ler = () => [...tela.querySelectorAll('.item')].map(e => {
     const nome = e.querySelector('.n').value.trim();
     return { nome, qtd: Math.max(1, parseInt(e.querySelector('.q').value) || 1), unit: centavos(e.querySelector('.u').value), pid: db.produtos.find(p => p.nome === nome)?.id };
@@ -152,15 +183,26 @@ function formVenda(venda, rascunho) {
   };
   const addItem = i => {
     const d = document.createElement('div'); d.className = 'card item';
-    d.innerHTML = `<label>Produto<input class="n" list="lp" value="${esc(i.nome)}"></label><div class="col"><label>Qtd<input class="q" type="number" min="1" value="${i.qtd}"></label>
+    d.innerHTML = `<label>Produto<input class="n" autocomplete="off" value="${esc(i.nome)}"></label><div class="col"><label>Qtd<input class="q" type="number" min="1" value="${i.qtd}"></label>
     <label>Valor de 1 unidade<input class="u" inputmode="decimal" value="${i.unit ? valorCampo(i.unit) : ''}"></label></div><button class="btn sec peq">Remover</button>`;
     d.querySelector('button').onclick = () => { d.remove(); atualizar(); };
+    combo(d.querySelector('.n'), () => db.produtos.map(p => p.nome));
     d.querySelector('.n').onchange = e => { const p = db.produtos.find(p => p.nome === e.target.value.trim()); if (p) d.querySelector('.u').value = valorCampo(p.preco); atualizar(); };
     $('#itens').append(d);
   };
   v.itens.forEach(addItem); atualizar();
-  let fotoNova = rascunho?.foto;
-  $('#anexo').onchange = e => { if (!e.target.files[0]) return; fotoNova = URL.createObjectURL(e.target.files[0]); $('#guardarL').hidden = false; $('#guardar').checked = true; };
+  combo($('#cli'), () => db.clientes.map(c => c.nome));
+  // Fotos: {id} já guardadas neste celular, {url} escolhidas agora (só são guardadas ao salvar).
+  const fotos = (v.fotos || []).map(f => ({ id: f }));
+  if (rascunho?.foto) fotos.push({ url: rascunho.foto });
+  const mostrarFotos = async () => {
+    for (const f of fotos) if (f.id && f.src === undefined) f.src = await Fotos.ler(f.id);
+    const box = $('#fotos'); if (!box) return;
+    box.innerHTML = fotos.map((f, i) => `<div class="mini"><img alt="Notinha ${i + 1}" src="${f.src || f.url || ''}"><button type="button" data-i="${i}" aria-label="Remover foto">×</button></div>`).join('') || '<p class="m">Nenhuma foto anexada.</p>';
+    box.querySelectorAll('button').forEach(b => b.onclick = () => { fotos.splice(+b.dataset.i, 1); mostrarFotos(); });
+  };
+  for (const s of ['#cam', '#gal']) $(s).onchange = e => { const l = [...e.target.files]; e.target.value = ''; l.forEach(f => fotos.push({ url: URL.createObjectURL(f) })); mostrarFotos(); };
+  mostrarFotos();
   tela.oninput = atualizar;
   $('#mais').onclick = () => addItem({ nome: '', qtd: 1, unit: 0 });
   $('#x').onclick = () => venda ? verVenda(venda.id) : telas.vendas();
@@ -170,17 +212,20 @@ function formVenda(venda, rascunho) {
     if (t < v.parcelas.filter(p => p.pago).reduce((s, p) => s + p.valor, 0)) return alert('O total ficou menor do que a cliente já pagou. Confira os valores.');
     const novo = { id: v.id, cliente, ciclo: $('#ciclo').value.trim(), data: $('#data').value || hoje(), itens, desconto, parcelas: parcelas(t) };
     Drive.toque();
-    if (v.foto) novo.foto = v.foto;
     $('#ok').disabled = true;
-    if (fotoNova && $('#guardar').checked) {
-      try { const fid = id(); await Fotos.gravar(fid, await Fotos.comprimir(fotoNova)); if (v.foto) await Fotos.apagar(v.foto); novo.foto = fid; }
-      catch (e) { console.error(e); alert('A venda será salva, mas não consegui guardar a foto.'); }
+    novo.fotos = []; let falhou = false;
+    for (const f of fotos) {
+      if (f.id) { novo.fotos.push(f.id); continue; }
+      try { const fid = id(); await Fotos.gravar(fid, await Fotos.comprimir(f.url)); novo.fotos.push(fid); } catch (e) { console.error(e); falhou = true; }
     }
+    if (falhou) alert('A venda será salva, mas alguma foto não foi guardada.');
     if (venda) estoque(venda, 1);
     estoque(novo, -1);
     const i = db.vendas.findIndex(x => x.id === v.id); i < 0 ? db.vendas.push(novo) : db.vendas[i] = novo;
     if (!db.clientes.some(c => c.nome === cliente)) db.clientes.push({ id: id(), nome: cliente, fone: '' });
-    salvar(); verVenda(novo.id); aviso('Venda salva');
+    salvar();
+    for (const f of v.fotos || []) if (!novo.fotos.includes(f)) Fotos.apagar(f).catch(() => {});
+    verVenda(novo.id); aviso('Venda salva');
   };
 }
 function estoque(v, sinal) { v.itens.forEach(i => { const p = db.produtos.find(p => p.id === i.pid); if (p) p.qtd += sinal * i.qtd; }); }
@@ -193,10 +238,14 @@ function verVenda(vid) {
   <h2>Parcelas</h2>${v.parcelas.map((p, n) => `<label class="card linha"><span>${n + 1}ª · ${reais(p.valor)}<br><small>${br(p.venc)}</small></span><span>Pago <input type="checkbox" data-n="${n}" ${p.pago ? 'checked' : ''}></span></label>`).join('')}
   <div id="notinha"></div><button class="btn" id="env">Enviar notinha no WhatsApp</button><button class="btn sec" id="ed">Editar</button><button class="btn sec" id="del">Excluir venda</button>`, 'vendas');
   tela.querySelectorAll('[data-n]').forEach(c => c.onchange = () => { Drive.toque(); v.parcelas[c.dataset.n].pago = c.checked; salvar(); aviso(c.checked ? 'Pagamento marcado' : 'Pagamento desmarcado'); });
-  if (v.foto) Fotos.ler(v.foto).then(d => { const e = $('#notinha'); if (e) e.innerHTML = d ? `<h2>Notinha</h2><img class="previa" alt="Foto da notinha" src="${d}">` : '<p class="m">A foto não está neste celular.</p>'; });
+  if (v.fotos?.length) Promise.all(v.fotos.map(f => Fotos.ler(f))).then(ds => {
+    const e = $('#notinha'); if (!e) return;
+    e.innerHTML = `<h2>${ds.length > 1 ? 'Notinhas' : 'Notinha'} (toque para ampliar)</h2>` + ds.map(d => d ? `<img class="previa" alt="Foto da notinha" src="${d}">` : '<p class="m">Esta foto não está neste celular.</p>').join('');
+    e.querySelectorAll('img').forEach(i => i.onclick = () => ampliar(i.src));
+  });
   $('#env').onclick = () => zap(v.cliente, nota());
   $('#ed').onclick = () => formVenda(v);
-  $('#del').onclick = () => { if (!confirm('Excluir esta venda? Os produtos voltam para o estoque.')) return; if (v.foto) Fotos.apagar(v.foto); estoque(v, 1); db.vendas = db.vendas.filter(x => x !== v); salvar(); telas.vendas(); };
+  $('#del').onclick = () => { if (!confirm('Excluir esta venda? Os produtos voltam para o estoque.')) return; (v.fotos || []).forEach(f => Fotos.apagar(f)); estoque(v, 1); db.vendas = db.vendas.filter(x => x !== v); salvar(); telas.vendas(); };
 }
 function formCliente(c) {
   montar(c ? c.nome : 'Nova cliente', `<label>Nome<input id="n" value="${esc(c?.nome)}"></label><label>WhatsApp com DDD<input id="f" type="tel" value="${esc(c?.fone)}"></label>

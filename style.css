@@ -17,3 +17,12 @@ small,.m{color:var(--m);font-size:15px}.atraso{color:#b00020;font-weight:700}.ok
 img.previa{max-width:100%;border-radius:10px}
 [hidden]{display:none!important}
 .fixa{position:sticky;top:0;z-index:1;max-height:42vh;overflow:auto;background:var(--f);border-bottom:3px solid var(--c)}.fixa img{display:block;width:100%}
+.combo{position:relative;margin-top:3px}.combo input{margin-top:0;padding-right:54px}
+.seta{position:absolute;right:0;top:0;bottom:0;width:50px;border:0;background:none;color:var(--c);font-size:24px}
+.lista{position:absolute;left:0;right:0;top:100%;z-index:5;background:#fff;border:1px solid var(--b);border-radius:10px;max-height:240px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.op{padding:14px;border-bottom:1px solid var(--b);color:var(--t)}.op:last-child{border:0}
+.fotos{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0}.mini{position:relative;width:96px;height:96px}
+.mini img{width:100%;height:100%;object-fit:cover;border-radius:10px;border:1px solid var(--b)}
+.mini button{position:absolute;top:-8px;right:-8px;width:32px;height:32px;border-radius:50%;border:0;background:#b00020;color:#fff;font-size:20px;line-height:1}
+#zoom{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.92);overflow:auto;padding:10px}#zoom img{width:100%;display:block}
+img.previa{margin-bottom:10px}

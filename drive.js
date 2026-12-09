@@ -1,6 +1,6 @@
-// Cópia automática no Google Drive. Os dados vão em um arquivo por dia; cada foto é enviada uma vez.
+// Cópia automática no Google Drive: uma planilha .xlsx por dia (as fotos das notinhas ficam só no celular).
 const Drive = (() => {
-  const API = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files';
+  const API = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files', PREFIXO = 'Minhas Vendas ';
   const ler = k => localStorage.getItem('drive.' + k), por = (k, v) => localStorage.setItem('drive.' + k, v);
   let token = '', expira = 0, cliente, espera, enviando = false, deNovo = false, aoConectar;
   const ligado = () => ler('ligado') === '1', valido = () => token && Date.now() < expira;
@@ -32,11 +32,11 @@ const Drive = (() => {
     if (!r.ok) throw new Error('Drive ' + r.status);
     return r;
   }
-  const buscar = async nome => (await (await chamar(`${API}?q=${encodeURIComponent(`name='${nome}' and trashed=false`)}&fields=files(id)`)).json()).files[0]?.id;
-  async function gravar(nome, texto) {
-    let fid = await buscar(nome);
-    if (!fid) fid = (await (await chamar(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nome }) })).json()).id;
-    await chamar(`${UP}/${fid}?uploadType=media`, { method: 'PATCH', body: texto });
+  const listar = async q => (await (await chamar(`${API}?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1000`)).json()).files;
+  async function gravar(nome, blob) {
+    let fid = (await listar(`name='${nome}' and trashed=false`))[0]?.id;
+    if (!fid) fid = (await (await chamar(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nome, mimeType: Planilha.XLSX }) })).json()).id;
+    await chamar(`${UP}/${fid}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': Planilha.XLSX }, body: blob });
   }
   async function enviar() {
     if (enviando) { deNovo = true; return; }
@@ -45,29 +45,17 @@ const Drive = (() => {
     if (!valido() || !navigator.onLine) return mostrar('Há alterações sem cópia. Toque em "Enviar agora".');
     enviando = true; mostrar('Enviando cópia…');
     try {
-      const enviadas = new Set(JSON.parse(ler('fotos') || '[]'));
-      for (const v of db.vendas) if (v.foto && !enviadas.has(v.foto)) {
-        const dados = await Fotos.ler(v.foto);
-        if (!dados) continue;
-        await gravar(`notinha-${v.foto}.txt`, dados); enviadas.add(v.foto); por('fotos', JSON.stringify([...enviadas]));
-      }
-      await gravar(`minhas-vendas-${iso(new Date())}.json`, JSON.stringify(db));
+      await gravar(`${PREFIXO}${iso(new Date())}.xlsx`, Planilha.criar(Planilha.deDados(db, { total, aberto })));
       mostrar('Cópia no Drive em ' + new Date().toLocaleString('pt-BR'));
     } catch (e) { console.error(e); mostrar('A cópia falhou. Toque em "Enviar agora".'); }
     enviando = false;
     if (deNovo) { deNovo = false; enviar(); }
   }
   async function baixarUltima() {
-    const q = encodeURIComponent("name contains 'minhas-vendas-' and trashed=false");
-    const arq = (await (await chamar(`${API}?q=${q}&fields=files(id,name)&pageSize=1000`)).json()).files.sort((a, b) => b.name.localeCompare(a.name))[0];
+    const arq = (await listar(`mimeType='${Planilha.XLSX}' and trashed=false`)).filter(f => f.name.startsWith(PREFIXO)).sort((a, b) => b.name.localeCompare(a.name))[0];
     if (!arq) return null;
-    const dados = await (await chamar(`${API}/${arq.id}?alt=media`)).json();
-    dados.fotos = {};
-    for (const v of dados.vendas) if (v.foto) {
-      const fid = await buscar(`notinha-${v.foto}.txt`);
-      if (fid) dados.fotos[v.foto] = await (await chamar(`${API}/${fid}?alt=media`)).text();
-    }
-    return { nome: arq.name, dados };
+    const buf = await (await chamar(`${API}/${arq.id}?alt=media`)).arrayBuffer();
+    return { nome: arq.name, dados: Planilha.paraDados(await Planilha.ler(buf)) };
   }
   window.addEventListener('online', () => ligado() && enviar());
   return {
