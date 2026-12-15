@@ -179,7 +179,9 @@ São ideias, não promessas. Contribuições são bem-vindas, e abrir uma *issue
 
 ## Licença
 
-**Ainda não definida.** Antes de aceitar contribuições externas, o mantenedor deve adicionar um arquivo `LICENSE` (por exemplo, MIT, que permite uso livre com atribuição). Sem licença, o código não pode ser reutilizado legalmente por terceiros.
+[MIT](LICENSE): uso, cópia, modificação e distribuição livres, inclusive comercial, desde que o aviso de copyright seja mantido. Ao contribuir, você concorda que sua contribuição seja distribuída sob a mesma licença.
+
+As bibliotecas da pasta `ocr/` seguem as licenças próprias de cada uma (veja Créditos).
 
 ## Créditos
 
